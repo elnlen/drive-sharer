@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simple File Transfer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #fff;
+      color: #000;
+      display: flex;
+      justify-content: center;
+      padding: 48px 16px;
+      line-height: 1.5;
+    }
+    main {
+      width: 100%;
+      max-width: 480px;
+    }
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: #555;
+      margin-bottom: 24px;
+    }
+    .drop-zone {
+      border: 1px dashed #000;
+      padding: 40px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-bottom: 16px;
+    }
+    .drop-zone.dragover {
+      background: #f0f0f0;
+    }
+    .drop-zone input {
+      display: none;
+    }
+    .file-info {
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+      word-break: break-all;
+      border-left: 2px solid #000;
+      padding-left: 10px;
+    }
+    button, .btn {
+      display: inline-block;
+      width: 100%;
+      padding: 10px 16px;
+      background: #000;
+      color: #fff;
+      border: 1px solid #000;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    button:disabled {
+      background: #ccc;
+      border-color: #ccc;
+      color: #666;
+      cursor: not-allowed;
+    }
+    button.outline, .btn.outline {
+      background: #fff;
+      color: #000;
+    }
+    .progress-wrap {
+      margin-top: 16px;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      border: 1px solid #000;
+      background: #fff;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #000;
+      transition: width 0.1s linear;
+    }
+    .status {
+      font-size: 0.8rem;
+      margin-top: 6px;
+      color: #333;
+      word-break: break-all;
+    }
+    .error {
+      color: #b00020;
+      font-size: 0.85rem;
+      margin-top: 12px;
+      word-break: break-all;
+    }
+    .result-box {
+      margin-top: 20px;
+      padding: 14px;
+      border: 1px solid #000;
+    }
+    .result-box label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .result-box input[type="text"] {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #000;
+      font-family: monospace;
+      font-size: 0.85rem;
+      margin-bottom: 8px;
+    }
+    .note {
+      font-size: 0.75rem;
+      color: #555;
+      margin-top: 12px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>FILE TRANSFER</h1>
+    <p class="subtitle">Max 5GB / Auto-delete in 3 hours</p>
+
+    <!-- アップロード画面 -->
+    <section id="uploadView">
+      <div class="drop-zone" id="dropZone">
+        <p>Click or drop a file here</p>
+        <input type="file" id="fileInput">
+      </div>
+
+      <div id="selectedInfo" class="file-info hidden"></div>
+
+      <input type="password" id="accessKeyInput" placeholder="Access key (optional)"
+             style="width:100%;padding:8px;border:1px solid #000;margin-bottom:8px;display:none;">
+
+      <button id="uploadBtn" disabled>Upload</button>
+
+      <div id="progressWrap" class="progress-wrap hidden">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="status" id="statusText">0%</div>
+      </div>
+
+      <div id="uploadError" class="error hidden"></div>
+
+      <div id="resultBox" class="result-box hidden">
+        <label for="shareUrl">Share URL (valid for 3 hours)</label>
+        <input type="text" id="shareUrl" readonly>
+        <button id="copyBtn" class="outline">Copy URL</button>
+      </div>
+    </section>
+
+    <!-- ダウンロード画面 -->
+    <section id="downloadView" class="hidden">
+      <div id="dlLoading" class="status">Loading file info...</div>
+      <div id="dlError" class="error hidden"></div>
+      <div id="dlContent" class="hidden">
+        <div class="file-info">
+          <strong id="dlName"></strong><br>
+          <span id="dlSize"></span><br>
+          <span id="dlExpires"></span>
+        </div>
+        <a id="dlLink" class="btn" target="_blank" rel="noopener">Download</a>
+        <a id="viewLink" class="btn outline" target="_blank" rel="noopener">Open in Google Drive</a>
+        <p class="note">大容量ファイルではGoogle側の確認画面が出ます。「このままダウンロード」を押してください。</p>
+      </div>
+      <button id="backBtn" class="outline" style="margin-top:24px;">Upload another file</button>
+    </section>
+  </main>
+
+  <script>
+    // ★ここにデプロイしたGASのウェブアプリURLを貼り付ける
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbxnVc2JEnufmV2TIaz2H9lidtplwGS_AkcGYb227DWlc4-FsWFP2S2Lk51NT-hR6dXA/exec'
+    const MAX_SIZE_BYTES = 5 * 1024 * 1024 * 1024; // 5GB
+    const CHUNK_SIZE = 16 * 1024 * 1024;           // 16MB (256KiBの倍数)
+
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('id');
+
+    const uploadView = document.getElementById('uploadView');
+    const downloadView = document.getElementById('downloadView');
+
+    if (token) {
+      uploadView.classList.add('hidden');
+      downloadView.classList.remove('hidden');
+      loadDownloadInfo(token);
+    } else {
+      initUploadView();
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(1024));
+      return (bytes / Math.pow(1024, i)).toFixed(2) + ' ' + units[i];
+    }
+
+    function showError(el, msg) {
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function initUploadView() {
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+      const selectedInfo = document.getElementById('selectedInfo');
+      const uploadBtn = document.getElementById('uploadBtn');
+      const progressWrap = document.getElementById('progressWrap');
+      const progressFill = document.getElementById('progressFill');
+      const statusText = document.getElementById('statusText');
+      const uploadError = document.getElementById('uploadError');
+      const resultBox = document.getElementById('resultBox');
+      const shareUrlInput = document.getElementById('shareUrl');
+      const copyBtn = document.getElementById('copyBtn');
+
+      let selectedFile = null;
+
+      function setFile(file) {
+        uploadError.classList.add('hidden');
+        resultBox.classList.add('hidden');
+        if (!file) return;
+        if (file.size > MAX_SIZE_BYTES) {
+          selectedFile = null;
+          selectedInfo.classList.add('hidden');
+          uploadBtn.disabled = true;
+          showError(uploadError, `File exceeds 5GB limit (${formatBytes(file.size)}).`);
+          return;
+        }
+        selectedFile = file;
+        selectedInfo.textContent = `${file.name} (${formatBytes(file.size)})`;
+        selectedInfo.classList.remove('hidden');
+        uploadBtn.disabled = false;
+      }
+
+      dropZone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => setFile(e.target.files[0]));
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        setFile(e.dataTransfer.files[0]);
+      });
+
+      uploadBtn.addEventListener('click', async () => {
+        if (!selectedFile) return;
+        uploadBtn.disabled = true;
+        uploadError.classList.add('hidden');
+        resultBox.classList.add('hidden');
+        progressWrap.classList.remove('hidden');
+        progressFill.style.width = '0%';
+        statusText.textContent = 'Initializing upload...';
+
+        try {
+          // 1. GASからResumable Upload用URLを取得（CORSプリフライト回避のためtext/plain）
+          const initRes = await fetch(GAS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'init',
+              fileName: selectedFile.name,
+              mimeType: selectedFile.type || 'application/octet-stream',
+              sizeBytes: selectedFile.size
+            })
+          });
+          const initData = await initRes.json();
+          if (!initData.ok) throw new Error(initData.error || 'Failed to init upload');
+
+          const uploadUrl = initData.uploadUrl;
+
+          // 2. File.slice() でチャンク送信
+          const fileId = await uploadInChunks(uploadUrl, selectedFile, (sent, total) => {
+            const pct = Math.min(100, Math.round((sent / total) * 100));
+            progressFill.style.width = pct + '%';
+            statusText.textContent = `${pct}% (${formatBytes(sent)} / ${formatBytes(total)})`;
+          });
+
+          // 3. 完了をGASへ通知してトークン発行
+          statusText.textContent = 'Finalizing...';
+          const compRes = await fetch(GAS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'complete',
+              fileId: fileId,
+              fileName: selectedFile.name,
+              sizeBytes: selectedFile.size
+            })
+          });
+          const compData = await compRes.json();
+          if (!compData.ok) throw new Error(compData.error || 'Failed to complete upload');
+
+          const baseUrl = window.location.origin + window.location.pathname;
+          const shareUrl = `${baseUrl}?id=${encodeURIComponent(compData.token)}`;
+
+          progressFill.style.width = '100%';
+          statusText.textContent = 'Done.';
+          shareUrlInput.value = shareUrl;
+          resultBox.classList.remove('hidden');
+        } catch (err) {
+          showError(uploadError, err.message);
+          statusText.textContent = 'Failed.';
+        } finally {
+          uploadBtn.disabled = false;
+        }
+      });
+
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(shareUrlInput.value);
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => (copyBtn.textContent = 'Copy URL'), 1500);
+        } catch {
+          shareUrlInput.select();
+          document.execCommand('copy');
+        }
+      });
+    }
+
+    async function uploadInChunks(uploadUrl, file, onProgress) {
+      let offset = 0;
+      const total = file.size;
+
+      while (offset < total) {
+        const end = Math.min(offset + CHUNK_SIZE, total);
+        const chunk = file.slice(offset, end);
+
+        const res = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Range': `bytes ${offset}-${end - 1}/${total}`
+          },
+          body: chunk
+        });
+
+        if (res.status === 308) {
+          // 途中経過：次のバイト位置へ進む
+          const range = res.headers.get('Range');
+          if (range) {
+            offset = Number(range.split('-')[1]) + 1;
+          } else {
+            offset = end;
+          }
+          onProgress(offset, total);
+        } else if (res.status === 200 || res.status === 201) {
+          // アップロード完了
+          onProgress(total, total);
+          const data = await res.json();
+          if (!data.id) throw new Error('No file ID returned from Google Drive.');
+          return data.id;
+        } else {
+          const text = await res.text();
+          throw new Error(`Upload error (${res.status}): ${text}`);
+        }
+      }
+      throw new Error('Upload ended unexpectedly without completion.');
+    }
+
+    async function loadDownloadInfo(token) {
+      const dlLoading = document.getElementById('dlLoading');
+      const dlError = document.getElementById('dlError');
+      const dlContent = document.getElementById('dlContent');
+      const backBtn = document.getElementById('backBtn');
+
+      backBtn.addEventListener('click', () => {
+        window.location.href = window.location.origin + window.location.pathname;
+      });
+
+      try {
+        const res = await fetch(`${GAS_URL}?action=get&token=${encodeURIComponent(token)}`);
+        const data = await res.json();
+        dlLoading.classList.add('hidden');
+
+        if (!data.ok) {
+          showError(dlError, data.error || 'File not available.');
+          return;
+        }
+
+        document.getElementById('dlName').textContent = data.fileName;
+        document.getElementById('dlSize').textContent = formatBytes(data.sizeBytes);
+        const exp = new Date(data.expiresAt);
+        document.getElementById('dlExpires').textContent = `Expires: ${exp.toLocaleString('ja-JP')}`;
+        document.getElementById('dlLink').href = data.downloadUrl;
+        document.getElementById('viewLink').href = data.viewUrl;
+        dlContent.classList.remove('hidden');
+      } catch (err) {
+        dlLoading.classList.add('hidden');
+        showError(dlError, err.message);
+      }
+    }
+  </script>
+</body>
+</html>

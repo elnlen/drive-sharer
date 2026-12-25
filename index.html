@@ -171,16 +171,17 @@
     <h1>FILE TRANSFER</h1>
     <p class="subtitle">Max 5GB per file / Auto-delete in 3 hours</p>
 
-    <!-- Upload View -->
+<!-- Upload View -->
     <section id="uploadView">
       <div class="drop-zone" id="dropZone">
         <p>Click or drop files here</p>
         <input type="file" id="fileInput" multiple>
       </div>
 
-      <button id="uploadBtn" class="full" disabled>Upload Selected Files</button>
-
       <div id="fileList" class="file-list"></div>
+
+      <button id="uploadBtn" class="full" disabled style="margin-top: 16px;">Upload Selected Files</button>
+      <button id="copyAllBtn" class="outline full hidden">Copy All URLs</button>
     </section>
 
     <!-- Download View -->
